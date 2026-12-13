@@ -1,0 +1,43 @@
+name: Verificar proyecto
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    name: Compilar C# (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compilar
+        run: dotnet build GymReservas/GymReservas.csproj -c Release
+
+  sql:
+    name: Probar script SQL (SQL Server 2022)
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'Gym_Passw0rd!2026'
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar a SQL Server y ejecutar scripts
+        run: |
+          CID=$(docker ps -q --filter ancestor=mcr.microsoft.com/mssql/server:2022-latest)
+          SQLCMD="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Gym_Passw0rd!2026 -C -b"
+          for i in $(seq 1 40); do
+            docker exec $CID $SQLCMD -Q "SELECT 1" >/dev/null 2>&1 && break
+            sleep 3
+          done
+          docker cp SQL/GimnasioReservas.sql $CID:/tmp/script.sql
+          docker cp SQL/pruebas_ci.sql $CID:/tmp/pruebas.sql
+          docker exec $CID $SQLCMD -i /tmp/script.sql
+          docker exec $CID $SQLCMD -d GimnasioReservas -i /tmp/pruebas.sql
